@@ -2,6 +2,8 @@
 
 Simulator jaringan transportasi umum Kuala Lumpur. Pilih satu titik, lalu lihat sejauh mana orang bisa pergi naik kereta dan bus dalam 10 sampai 60 menit. Tutup satu jalur, ubah selang keberangkatannya, atau gambar jalur baru, dan peta menunjukkan wilayah yang jadi tidak terjangkau.
 
+Demo: https://jangkau.vercel.app (tanpa daftar)
+
 Contoh: dari KL Sentral pukul 08.00, wilayah yang terjangkau dalam 45 menit seluas 235 km². Tanpa jalur Kelana Jaya tinggal 162 km².
 
 ## Menjalankan
