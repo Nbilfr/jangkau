@@ -6,6 +6,8 @@ Demo: https://jangkau.vercel.app (tanpa daftar)
 
 Contoh: dari KL Sentral pukul 08.00, wilayah yang terjangkau dalam 45 menit seluas 235 km². Tanpa jalur Kelana Jaya tinggal 162 km².
 
+![Peta tanpa jalur Kelana Jaya: wilayah yang tidak lagi terjangkau diarsir merah](docs/jangkau.webp)
+
 ## Menjalankan
 
 Perlu Node.js 24+. Tanpa `DATABASE_URL`, skenario disimpan di PostgreSQL tertanam (PGlite) dalam folder `.data`.
