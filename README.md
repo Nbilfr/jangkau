@@ -14,7 +14,7 @@ In the picture, the KRL Cikarang line is closed on a Monday morning. The area wi
 
 ### Routing in the browser
 
-A trip planner finds one route. This map needs the arrival time at all 8,011 stops, again for every point you drag the marker to. [`raptor.ts`](src/engine/raptor.ts) is an implementation of [RAPTOR](https://i11www.iti.kit.edu/extra/publications/dpw-rbptr-12.pdf) with no routing library. It runs in a Web Worker, and the API runs the same file on the server.
+A trip planner finds one route. This map needs the arrival time at all 8,011 stops, again for every point you drag the marker to. [`raptor.ts`](src/engine/raptor.ts) is an implementation of [RAPTOR](https://www.microsoft.com/en-us/research/publication/round-based-public-transit-routing/) with no routing library. It runs in a Web Worker, and the API runs the same file on the server.
 
 One departure time would be misleading, because you might happen to walk onto the platform just as a train pulls in. Each answer is therefore the median of twelve departures spread over the hour, which means waiting time is counted. The twelve are searched from latest to earliest so each search can reuse what the previous one found.
 
