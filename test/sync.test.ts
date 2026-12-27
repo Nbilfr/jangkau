@@ -12,13 +12,13 @@ before(async () => { db = await embedded(); await migrate(db); app = createApp({
 after(() => db.close());
 const direct: Transport = async (path, init) => { const r = await app.request(`/api${path}`, init ? { method: 'POST', body: JSON.stringify(init.body), headers: { 'X-Kunci': init.key ?? '' } } : {}); return { status: r.status, body: await r.json() }; };
 const plain = (s: State) => ({ ...s, closedLines: [...s.closedLines].sort(), closedStations: [...s.closedStations].sort(), headways: [...s.headways].sort(), added: [...s.added].sort((a, b) => (a.id < b.id ? -1 : 1)) });
-const LINES = ['rel:AG', 'rel:KJ', 'rel:PH', 'rel:MR'], STATIONS = ['rel:AG18', 'rel:KJ15'];
+const LINES = ['krl:R_BOGOR', 'mrt:MRT-M1', 'lrtb:LRT_BLUE', 'krl:R_CIKARANG'], STATIONS = ['krl:ST_4963295116', 'mrt:MRT12'];
 const anyOp = (rnd: () => number): Op => {
   const pick = <T>(a: T[]) => a[Math.floor(rnd() * a.length)], id = pick(['aaaaaa', 'bbbbbb', 'cccccc']);
   return pick<() => Op>([
     () => ({ type: 'jalur', line: pick(LINES), closed: rnd() < 0.5 }), () => ({ type: 'stasiun', station: pick(STATIONS), closed: rnd() < 0.5 }),
     () => ({ type: 'selang', line: pick(LINES), seconds: rnd() < 0.3 ? null : 60 * (1 + Math.floor(rnd() * 30)) }), () => ({ type: 'judul', title: `t${Math.floor(rnd() * 99)}` }),
-    () => ({ type: 'hapus', id }), () => ({ type: 'tambah', line: { id, name: 'N', color: '#112233', headway: 300, speed: 40, points: [{ lat: 3.1, lon: 101.6 }, { stop: 'rel:KJ15' }] } }),
+    () => ({ type: 'hapus', id }), () => ({ type: 'tambah', line: { id, name: 'N', color: '#112233', headway: 300, speed: 40, points: [{ lat: -6.2, lon: 106.8 }, { stop: 'mrt:MRT12' }] } }),
   ])();
 };
 
@@ -51,24 +51,24 @@ test('pemegang tautan lihat tidak bisa mengubah, dan kunci palsu dikembalikan ke
 });
 
 test('jawaban untuk skenario lama tidak masuk ke salinannya', async () => {
-  const a = new Doc(direct, () => {}); a.apply({ type: 'jalur', line: 'rel:KJ', closed: true }); await a.publish();
+  const a = new Doc(direct, () => {}); a.apply({ type: 'jalur', line: 'mrt:MRT-M1', closed: true }); await a.publish();
   let release = () => {}; let hold = false;
   const slow: Transport = async (p, i) => { const r = await direct(p, i); if (hold && !i) { hold = false; await new Promise<void>((ok) => { release = ok; }); } return r; };
   const b = new Doc(slow, () => {}); await b.open(a.id!, '');
   a.apply({ type: 'judul', title: 'Hanya di asalnya' }); await a.sync();
   hold = true; const old = b.sync(); await new Promise((ok) => setTimeout(ok, 30));
   await b.publish(); release(); await old; await b.sync();
-  assert.notEqual(b.id, a.id); assert.equal(b.view.title, ''); assert.ok(b.view.closedLines.has('rel:KJ')); assert.equal(b.mode, 'ubah');
+  assert.notEqual(b.id, a.id); assert.equal(b.view.title, ''); assert.ok(b.view.closedLines.has('mrt:MRT-M1')); assert.equal(b.mode, 'ubah');
 });
 
 test('perubahan selagi menyimpan tidak hilang, dan dua klik hanya membuat satu skenario', async () => {
   const sent: string[] = [];
   const slow: Transport = async (p, i) => { sent.push(p); await new Promise((ok) => setTimeout(ok, 20)); return direct(p, i); };
-  const a = new Doc(slow, () => {}); a.apply({ type: 'jalur', line: 'rel:KJ', closed: true });
+  const a = new Doc(slow, () => {}); a.apply({ type: 'jalur', line: 'mrt:MRT-M1', closed: true });
   const first = a.publish(), second = a.publish();
   a.apply({ type: 'judul', title: 'Sambil menunggu' }); await Promise.all([first, second]); await a.sync();
   const b = new Doc(direct, () => {}); await b.open(a.id!, '');
-  assert.equal(b.view.title, 'Sambil menunggu'); assert.ok(b.view.closedLines.has('rel:KJ')); assert.equal(sent.filter((p) => p === '/skenario').length, 1); assert.equal(a.unsent, 0);
+  assert.equal(b.view.title, 'Sambil menunggu'); assert.ok(b.view.closedLines.has('mrt:MRT-M1')); assert.equal(sent.filter((p) => p === '/skenario').length, 1); assert.equal(a.unsent, 0);
 });
 
 test('jawaban lama yang datang terlambat tidak menimpa keadaan yang lebih baru', async () => {

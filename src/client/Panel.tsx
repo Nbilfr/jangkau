@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Day, Line, Network } from '../engine/network.ts';
+import { isBrt, type Day, type Line, type Network } from '../engine/network.ts';
 import type { Journey } from '../engine/reach.ts';
 import { isBaseline, type NewLine, type Op, type State } from '../engine/scenario.ts';
 import type { City } from './engine.ts';
@@ -44,7 +44,7 @@ export function JourneyCard({ route, hasScenario, station, readOnly, onToggleSta
         {hasScenario && route.now !== route.base && took(route.base) !== took(route.now) && <p className="was">Jadwal asli: {took(route.base)}</p>}
         {j ? <Steps j={j} /> : <p>Tidak ada rute kendaraan umum yang sampai ke sini dalam 75 menit.</p>}
       </>}
-      <div className="row"><button onClick={onStart}>Mulai dari sini</button>{station && !readOnly && <button onClick={() => onToggleStation(station.key, !station.closed)}>{station.closed ? 'Buka stasiun' : 'Tutup stasiun'}</button>}</div>
+      <div className="row"><button onClick={onStart}>Mulai dari sini</button>{station && !readOnly && <button onClick={() => onToggleStation(station.key, !station.closed)}>{station.closed ? 'Buka' : 'Tutup'} {isBrt(station.key) ? 'halte' : 'stasiun'}</button>}</div>
     </section>
   );
 }
@@ -57,7 +57,7 @@ function LineRow({ line, state, readOnly, apply }: { line: Line; state: State; r
   return (
     <li className={closed ? 'closed' : ''}>
       <Badge code={line.code} color={line.color} />
-      <span className="name">{line.name || 'Bus pengumpan'}</span>
+      <span className="name">{line.name}</span>
       <select aria-label={`Selang keberangkatan ${line.name || line.code}`} disabled={closed || readOnly} className={set ? 'set' : ''} value={set ?? ''} onChange={(e) => apply({ type: 'selang', line: line.key, seconds: e.target.value ? +e.target.value : null })}>
         <option value="">{line.headway ? `${every(Math.round(line.headway / 30) * 30)}, asli` : 'Jadwal asli'}</option>
         {HEADWAYS.map((s) => <option key={s} value={s}>{every(s)}</option>)}
@@ -109,12 +109,13 @@ interface Props {
 export function Panel(p: Props) {
   const { net, state, areas, limit, readOnly, apply } = p, [where, setWhere] = useState(''), [bus, setBus] = useState('');
   const places = useMemo(() => {
-    const seen = new Set<string>(), out: (Place & { find: string })[] = [];
-    net.stopName.forEach((raw, i) => { const rail = net.station[i] >= 0, name = raw, key = `${rail}${name}`; if (seen.has(key)) return; seen.add(key); out.push({ name, detail: rail ? 'Stasiun' : 'Halte bus', x: net.x[i], y: net.y[i], find: name.toLowerCase() }); });
+    const seen = new Set<string>(), out: (Place & { find: string; rank: number })[] = [];
+    net.stopName.forEach((raw, i) => { const s = net.station[i], rank = s < 0 ? 2 : isBrt(net.stationKey[s]) ? 1 : 0, name = raw, key = `${rank}${name}`; if (seen.has(key)) return; seen.add(key); out.push({ name, detail: ['Stasiun', 'Halte BRT', 'Halte bus'][rank], rank, x: net.x[i], y: net.y[i], find: name.toLowerCase() }); });
     return out;
   }, [net]);
-  const q = where.trim().toLowerCase(), hits = q.length < 2 ? [] : places.filter((o) => o.find.includes(q)).sort((a, b) => +b.find.startsWith(q) - +a.find.startsWith(q)).slice(0, 6);
-  const rail = net.lines.filter((l) => l.kind === 'rel'), buses = net.lines.filter((l) => l.kind !== 'rel');
+  const q = where.trim().toLowerCase(), hits = q.length < 2 ? [] : places.filter((o) => o.find.includes(q)).sort((a, b) => a.rank - b.rank || +b.find.startsWith(q) - +a.find.startsWith(q)).slice(0, 6);
+  const rail = net.lines.filter((l) => l.kind === 'rel'), brt = net.lines.filter((l) => l.kind === 'brt').sort((a, b) => a.code.localeCompare(b.code, 'id', { numeric: true })), buses = net.lines.filter((l) => l.kind === 'bus' || l.kind === 'mikro');
+  const main = brt.filter((l) => /^\d+$/.test(l.code)), extra = brt.filter((l) => !/^\d+$/.test(l.code));
   const b = bus.trim().toLowerCase(), touched = buses.filter((l) => state.closedLines.has(l.key) || state.headways.has(l.key));
   const shown = b ? buses.filter((l) => `${l.code} ${l.name}`.toLowerCase().includes(b)).slice(0, 8) : touched;
   const plain = isBaseline(state), now = areas?.now ?? areas?.base ?? 0, gap = areas?.now != null ? Math.round(areas.now) - Math.round(areas.base) : 0;
@@ -145,6 +146,12 @@ export function Panel(p: Props) {
         <ul className="lines">{rail.map((l) => <LineRow key={l.key} line={l} {...{ state, readOnly, apply }} />)}</ul>
       </section>
 
+      <section>
+        <h2>Transjakarta BRT</h2>
+        <ul className="lines">{main.map((l) => <LineRow key={l.key} line={l} {...{ state, readOnly, apply }} />)}</ul>
+        <details className="more"><summary>{extra.length} rute BRT lainnya</summary><ul className="lines">{extra.map((l) => <LineRow key={l.key} line={l} {...{ state, readOnly, apply }} />)}</ul></details>
+      </section>
+
       {!readOnly && <section>
         <h2>Jalur baru</h2>
         {state.added.length > 0 && <ul className="lines">{state.added.map((l) => <li key={l.id}><i className="dot" style={{ background: l.color }} /><span className="name">{l.name}<small>{l.points.length} stasiun, tiap {every(l.headway)}, {l.speed} km/jam</small></span><button onClick={() => apply({ type: 'hapus', id: l.id })}>Hapus</button></li>)}</ul>}
@@ -152,15 +159,15 @@ export function Panel(p: Props) {
       </section>}
 
       <section>
-        <h2>Bus</h2>
-        <input type="search" placeholder={`Cari di ${buses.length} jalur, misalnya 750`} aria-label="Cari jalur bus" value={bus} onChange={(e) => setBus(e.target.value)} />
+        <h2>Bus dan Mikrotrans</h2>
+        <input type="search" placeholder={`Cari di ${buses.length} jalur, misalnya JAK 10`} aria-label="Cari jalur bus" value={bus} onChange={(e) => setBus(e.target.value)} />
         {shown.length > 0 && <ul className="lines">{shown.map((l) => <LineRow key={l.key} line={l} {...{ state, readOnly, apply }} />)}</ul>}
         {b && !shown.length && <p className="none">Tidak ada jalur bus dengan nomor atau nama itu.</p>}
       </section>
 
       {state.closedStations.size > 0 && <section>
-        <h2>Stasiun ditutup</h2>
-        <ul className="lines">{[...state.closedStations].map((k) => <li key={k}><span className="name">{net.stationName[net.stationKey.indexOf(k)] ?? k}</span><button disabled={readOnly} onClick={() => apply({ type: 'stasiun', station: k, closed: false })}>Buka</button></li>)}</ul>
+        <h2>Stasiun dan halte ditutup</h2>
+        <ul className="lines">{[...state.closedStations].map((k) => <li key={k}><span className="name">{net.stationName[net.stationKey.indexOf(k)] ?? 'Tidak ada lagi di jadwal ini'}</span><button disabled={readOnly} onClick={() => apply({ type: 'stasiun', station: k, closed: false })}>Buka</button></li>)}</ul>
       </section>}
 
       <section>
@@ -173,8 +180,10 @@ export function Panel(p: Props) {
       <details>
         <summary>Cara menghitung dan sumber data</summary>
         <p>Angka menit adalah median dari 12 waktu berangkat yang tersebar dalam jam yang dipilih, jadi waktu menunggu sudah termasuk. Jalan kaki dihitung 4,5 km/jam dengan jarak 1,3 kali garis lurus, paling lama 15 menit di ujung perjalanan.</p>
-        <p>Sungai dan jalan tol yang menghalangi pejalan kaki, kemacetan, serta kereta KTM dan ERL belum diperhitungkan.</p>
-        <p>Jadwal: Prasarana Malaysia lewat <a href="https://developer.data.gov.my/realtime-api/gtfs-static">data.gov.my</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.id">CC BY 4.0</a>, diolah ulang. Jadwal yang dipakai: 27 dan 28 Desember 2026.</p>
+        <p>Transjakarta menerbitkan selang antarbus, bukan jam tiba di tiap halte. Keberangkatannya dihitung dari selang itu, jadi waktu bus adalah perkiraan. Kemacetan, sungai, dan jalan tol yang menghalangi pejalan kaki belum diperhitungkan.</p>
+        <p>Bus: GTFS Static Transjakarta © 2026 oleh <a href="https://ppid.transjakarta.co.id/informasi/berkala">PT Transportasi Jakarta</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.id">CC BY 4.0</a>, diolah ulang.</p>
+        <p>KRL, MRT, LRT, dan kereta bandara: <a href="https://github.com/ModaHub-PetakPeta/indonesia-train-gtfs">ModaHub by PetakPeta</a> dan © kontributor OpenStreetMap, <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>. Data ini disusun komunitas, bukan terbitan resmi operator kereta.</p>
+        <p>Jadwal yang dipakai: Minggu 27 dan Senin 28 Desember 2026.</p>
         <p><a href="https://github.com/Nbilfr/jangkau">Kode sumber</a></p>
       </details>
     </aside>

@@ -6,7 +6,7 @@ import { findStop, network } from './bantu.ts';
 const time = <T>(name: string, n: number, f: () => T): T => { let r!: T; const t: number[] = []; for (let i = 0; i < n; i++) { const a = performance.now(); r = f(); t.push(performance.now() - a); } t.sort((a, b) => a - b); console.log(name.padEnd(44), `median ${t[n >> 1].toFixed(1)} ms   p95 ${t[Math.floor(n * 0.95)].toFixed(1)} ms`); return r; };
 const net = time('baca berkas jaringan', 9, network);
 const b = time('susun jadwal', 15, () => build(net, EMPTY, 'kerja'));
-const g = gridFor(net.x, net.y, 125), s = findStop(net, 'rel:KJ15'), from: [number, number] = [net.x[s], net.y[s]];
+const g = gridFor(net.x, net.y, 125), s = findStop(net, 'mrt:MRT12'), from: [number, number] = [net.x[s], net.y[s]];
 console.log('kisi', g.w, 'x', g.h, 'perjalanan', b.tt.tripTime.length);
 const r = new Router(b.tt), acc = accessFrom(b, ...from);
 time('RAPTOR satu keberangkatan', 60, () => { r.reset(); r.run(acc, 8 * 3600, 8 * 3600 + HORIZON); });
@@ -14,7 +14,7 @@ time('RAPTOR 12 keberangkatan', 30, () => { r.reset(); for (const t of samples(8
 const reach = new Reach(b, g);
 for (const n of [1, 3, 12]) time(`bidang waktu, ${n} keberangkatan`, 20, () => reach.field(...from, 8, n));
 const f = reach.field(...from, 8, 12); console.log('luas 15/30/45/60 mnt km2', [15, 30, 45, 60].map((m) => areaKm2(f, 125, m * 60).toFixed(1)).join(' / '));
-const cut = build(net, reduce(EMPTY, { type: 'jalur', line: 'rel:KJ', closed: true }), 'kerja'), f2 = new Reach(cut, g).field(...from, 8, 12);
-console.log('tanpa Kelana Jaya           ', [15, 30, 45, 60].map((m) => areaKm2(f2, 125, m * 60).toFixed(1)).join(' / '));
+const cut = build(net, reduce(EMPTY, { type: 'jalur', line: 'krl:R_CIKARANG', closed: true }), 'kerja'), f2 = new Reach(cut, g).field(...from, 8, 12);
+console.log('tanpa KRL Cikarang          ', [15, 30, 45, 60].map((m) => areaKm2(f2, 125, m * 60).toFixed(1)).join(' / '));
 const coarse = new Reach(b, gridFor(net.x, net.y, 500)); time('bidang kasar 500 m, 4 keberangkatan', 20, () => coarse.field(...from, 8, 4, 45 * 60));
-for (const k of ['rel:KJ37', 'rel:KG35', 'rel:SA26', 'rel:PY41']) { const i = net.stopKey.indexOf(k); if (i < 0) { console.log(k, 'tidak ada'); continue; } console.log(net.stopName[i], JSON.stringify(time('rincian perjalanan', 3, () => journey(b, from, [net.x[i], net.y[i]], 8, 12)))); }
+for (const k of ['krl:ST_7880147174', 'lrtb:ST_HARJAMUKTI', 'ka:KAB_BST', 'tj:G00697']) { const i = net.stopKey.indexOf(k); if (i < 0) { console.log(k, 'tidak ada'); continue; } console.log(net.stopName[i], JSON.stringify(time('rincian perjalanan', 3, () => journey(b, from, [net.x[i], net.y[i]], 8, 12)))); }

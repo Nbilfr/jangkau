@@ -1,6 +1,7 @@
 /** Format jaringan hasil olahan GTFS: satu berkas biner yang dibaca langsung sebagai typed array, tanpa parsing. */
 
-export type Kind = 'rel' | 'bus' | 'pengumpan';
+/** brt: koridor Transjakarta. mikro: Mikrotrans. bus: layanan bus lainnya. */
+export type Kind = 'rel' | 'brt' | 'bus' | 'mikro';
 export type Day = 'kerja' | 'minggu';
 
 export interface Line {
@@ -9,7 +10,7 @@ export interface Line {
   name: string;
   kind: Kind;
   color: string;
-  /** Selang antar keberangkatan yang umum pada pukul 07.00-09.00 hari kerja, dalam detik. Nol bila tidak beroperasi. */
+  /** Selang rata-rata pukul 07.00-09.00 hari kerja di ruas tersibuk, gabungan semua variasi rute, dalam detik. Nol bila tidak beroperasi. */
   headway: number;
 }
 
@@ -34,7 +35,7 @@ export interface Network {
   lon0: number;
   stopKey: string[];
   stopName: string[];
-  /** indeks stasiun rel, atau -1 untuk halte bus */
+  /** indeks stasiun kereta atau halte BRT, atau -1 untuk halte bus biasa */
   station: Int16Array;
   stationName: string[];
   /** kunci halte pertama di stasiun itu: tetap sama walaupun data diolah ulang */
@@ -62,6 +63,17 @@ export const MAX_WALK_METRES = (MAX_WALK_SEC * WALK_SPEED) / DETOUR;
 
 const M_PER_LAT = 110_574;
 const M_PER_LON = 111_320;
+/** Kunci halte, atau kunci stasiun yang diwakili halte pertamanya. */
+export function stopIndex(net: Pick<Network, 'stopKey' | 'station' | 'stationKey'>): Map<string, number> {
+  const at = new Map<string, number>();
+  net.station.forEach((s, i) => { if (s >= 0 && !at.has(net.stationKey[s])) at.set(net.stationKey[s], i); });
+  net.stopKey.forEach((k, i) => at.set(k, i));
+  return at;
+}
+
+/** Halte Transjakarta memakai awalan tj:, sisanya stasiun kereta. */
+export const isBrt = (stationKey: string) => stationKey.startsWith('tj:');
+
 export const project = (net: { lat0: number; lon0: number }, lat: number, lon: number): [number, number] =>
   [(lon - net.lon0) * M_PER_LON * Math.cos((net.lat0 * Math.PI) / 180), (lat - net.lat0) * M_PER_LAT];
 export const unproject = (net: { lat0: number; lon0: number }, x: number, y: number): [number, number] =>

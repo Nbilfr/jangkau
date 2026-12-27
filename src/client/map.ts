@@ -1,5 +1,5 @@
 /** Peta: bidang waktu tempuh di WebGL2, jalur dan nama stasiun di Canvas 2D di atasnya. */
-import { SHAPE_UNIT, type Network } from '../engine/network.ts';
+import { isBrt, SHAPE_UNIT, type Network } from '../engine/network.ts';
 import type { Grid } from '../engine/reach.ts';
 import type { State } from '../engine/scenario.ts';
 
@@ -31,6 +31,12 @@ void main() {
   color = vec4(c, 1);
 }`;
 
+interface Track { key: string; color: string; points: Float32Array; shift: number }
+/** Jalur yang memakai rel yang sama dengan jalur lain digambar bersebelahan. */
+const BESIDE = new Set(['lrtb:LRT_GREEN', 'ka:KAB_SHIA']);
+/** Skala (piksel per meter) mulai dari mana halte BRT, lalu namanya, ditampilkan. */
+const BRT_STOPS = 0.05, BRT_NAMES = 0.1;
+
 export interface View { x: number; y: number; scale: number }
 export interface Draft { points: [number, number][]; color: string; cursor: [number, number] | null }
 export interface Scene {
@@ -49,9 +55,10 @@ export class MapView {
   private readonly box: HTMLElement;
   private readonly uniforms: Record<string, WebGLUniformLocation>;
   private readonly textures: WebGLTexture[];
-  private readonly rail: { key: string; color: string; points: Float32Array; shift: number }[] = [];
+  private readonly rail: Track[] = [];
+  private readonly brt: Track[] = [];
   private readonly bus: { key: string; path: Path2D }[] = [];
-  private readonly stations: { key: string; name: string; x: number; y: number; hub: boolean }[] = [];
+  private readonly stations: { key: string; name: string; x: number; y: number; hub: boolean; brt: boolean }[] = [];
   private frame = 0;
   private hasDiff = false;
   private w = 1; private h = 1;
@@ -88,23 +95,23 @@ export class MapView {
   }
 
   private prepare() {
-    const { net } = this, seen = new Set<string>();
+    const { net } = this;
     for (const s of net.shapes) {
       const line = net.lines[s.line];
-      if (line.kind === 'rel') {
-        // Satu arah cukup: rel pulang dan pergi berimpit di skala ini.
-        if (seen.has(line.key)) continue;
-        seen.add(line.key);
-        this.rail.push({ key: line.key, color: line.color, points: Float32Array.from(s.points, (v) => v * SHAPE_UNIT), shift: line.key === 'rel:AG' ? 1 : 0 });
+      if (line.kind === 'rel' || line.kind === 'brt') {
+        (line.kind === 'rel' ? this.rail : this.brt).push({ key: line.key, color: line.color, points: Float32Array.from(s.points, (v) => v * SHAPE_UNIT), shift: BESIDE.has(line.key) ? 1 : 0 });
       } else {
         const path = new Path2D(); for (let i = 0; i < s.points.length; i += 2) path.lineTo(s.points[i] * SHAPE_UNIT, s.points[i + 1] * SHAPE_UNIT);
         this.bus.push({ key: line.key, path });
       }
     }
+    // Stasiun simpul: dilayani dua jalur kereta berbeda warna.
+    const colors = net.stationName.map(() => new Set<string>());
+    for (const p of net.patterns) { const l = net.lines[p.line]; if (l.kind === 'rel') for (const s of p.stops) if (net.station[s] >= 0) colors[net.station[s]].add(l.color); }
     net.stationName.forEach((name, id) => {
-      let x = 0, y = 0, n = 0; const kinds = new Set<string>();
-      net.station.forEach((s, i) => { if (s === id) { x += net.x[i]; y += net.y[i]; n++; kinds.add(net.stopKey[i].replace(/\d+[A-Z]?$/, '')); } });
-      this.stations.push({ key: net.stationKey[id], name, x: x / n, y: y / n, hub: kinds.size > 1 });
+      let x = 0, y = 0, n = 0;
+      net.station.forEach((s, i) => { if (s === id) { x += net.x[i]; y += net.y[i]; n++; } });
+      this.stations.push({ key: net.stationKey[id], name, x: x / n, y: y / n, hub: colors[id].size > 1, brt: isBrt(net.stationKey[id]) });
     });
   }
 
@@ -138,7 +145,7 @@ export class MapView {
 
   stationNear(px: number, py: number, radius: number) {
     let best = null as (typeof this.stations)[number] | null, near = radius;
-    for (const s of this.stations) { const [x, y] = this.toScreen(s.x, s.y), d = Math.hypot(x - px, y - py); if (d < near) { near = d; best = s; } }
+    for (const s of this.stations) { if (s.brt && this.view.scale < BRT_STOPS) continue; const [x, y] = this.toScreen(s.x, s.y), d = Math.hypot(x - px, y - py); if (d < near) { near = d; best = s; } }
     return best;
   }
 
@@ -177,7 +184,11 @@ export class MapView {
 
     if (scene.city) this.drawCity(scene.city);
 
-    const thick = Math.min(8, Math.max(2.6, 2 + view.scale * 75));
+    const thick = Math.min(8, Math.max(2.6, 2 + view.scale * 75)), thin = Math.max(1.6, thick * 0.55);
+    for (const r of this.brt) {
+      const shut = closedLines.has(r.key); ctx.strokeStyle = shut ? INK : r.color; ctx.lineWidth = shut ? 1.2 : thin; ctx.globalAlpha = shut ? 0.55 : 1;
+      if (shut) ctx.setLineDash([2, 5]); this.stroke(r.points, 0); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
     for (const r of this.rail) if (closedLines.has(r.key)) { ctx.strokeStyle = INK; ctx.globalAlpha = 0.55; ctx.lineWidth = 1.4; ctx.setLineDash([2, 5]); this.stroke(r.points, r.shift * thick); ctx.setLineDash([]); ctx.globalAlpha = 1; }
     for (const pass of [0, 1]) for (const r of this.rail) if (!closedLines.has(r.key)) { ctx.strokeStyle = pass ? r.color : '#fff'; ctx.lineWidth = pass ? thick : thick + 2.4; this.stroke(r.points, r.shift * thick); }
     for (const l of [...scene.added, ...(scene.draft ? [{ color: scene.draft.color, points: scene.draft.cursor ? [...scene.draft.points, scene.draft.cursor] : scene.draft.points }] : [])]) {
@@ -196,17 +207,17 @@ export class MapView {
   private drawStations(closed: ReadonlySet<string>, thick: number, scene: Scene) {
     const { ctx, view, w, h } = this, taken: [number, number, number, number][] = [];
     const [ox, oy] = this.toScreen(...scene.origin); taken.push([ox - 16, oy - 16, ox + 16, oy + 16]);
-    const shown = this.stations.map((s) => ({ s, p: this.toScreen(s.x, s.y) })).filter(({ p }) => p[0] > -80 && p[0] < w + 80 && p[1] > -20 && p[1] < h + 20).sort((a, b) => +b.s.hub - +a.s.hub);
+    const shown = this.stations.filter((s) => !s.brt || view.scale >= BRT_STOPS || closed.has(s.key)).map((s) => ({ s, p: this.toScreen(s.x, s.y) })).filter(({ p }) => p[0] > -80 && p[0] < w + 80 && p[1] > -20 && p[1] < h + 20).sort((a, b) => +b.s.hub - +a.s.hub || +a.s.brt - +b.s.brt);
     const r = Math.max(1.6, thick * 0.42);
     if (view.scale > 0.012) for (const { s, p } of shown) {
       if (closed.has(s.key)) { const d = 5; for (const c of ['#fff', LOSS]) { ctx.strokeStyle = c; ctx.lineWidth = c === LOSS ? 3 : 6; ctx.beginPath(); ctx.moveTo(p[0] - d, p[1] - d); ctx.lineTo(p[0] + d, p[1] + d); ctx.moveTo(p[0] + d, p[1] - d); ctx.lineTo(p[0] - d, p[1] + d); ctx.stroke(); } continue; }
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p[0], p[1], s.hub ? r * 1.7 : r, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p[0], p[1], s.hub ? r * 1.7 : s.brt ? r * 0.75 : r, 0, 7); ctx.fill();
       if (s.hub) { ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke(); }
     }
     ctx.textBaseline = 'middle';
     for (const { s, p } of shown) {
-      if (!s.hub && view.scale < 0.032) continue;
-      const size = s.hub ? 13 : 12; ctx.font = `${s.hub ? 700 : 500} ${size}px "Overpass Variable", sans-serif`;
+      if (s.brt ? view.scale < BRT_NAMES : !s.hub && view.scale < 0.032) continue;
+      const size = s.hub ? 13 : s.brt ? 11.5 : 12; ctx.font = `${s.hub ? 700 : s.brt ? 400 : 500} ${size}px "Overpass Variable", sans-serif`;
       const tw = ctx.measureText(s.name).width, gap = r * 1.7 + 5;
       for (const [dx, dy] of [[gap, 0], [-gap - tw, 0], [-tw / 2, -gap - 6], [-tw / 2, gap + 7]]) {
         const x = p[0] + dx, y = p[1] + dy, b: [number, number, number, number] = [x - 3, y - 8, x + tw + 3, y + 8];

@@ -1,4 +1,4 @@
-import { project, walkSeconds, type Day, type Network } from './network.ts';
+import { project, stopIndex, walkSeconds, type Day, type Network } from './network.ts';
 import type { Timetable } from './raptor.ts';
 
 /** Titik jalur baru: stasiun atau halte yang sudah ada, atau titik bebas di peta. */
@@ -58,24 +58,34 @@ const FIRST = 6 * 3600, LAST = 24 * 3600;
 
 interface Raw { line: number; stops: ArrayLike<number>; arrive: ArrayLike<number>; depart: ArrayLike<number>; start: ArrayLike<number>; profile: ArrayLike<number> }
 
-/** Mengganti selang: jam pertama dan terakhir tetap, waktu tempuh memakai profil perjalanan tengah. */
-function respace(p: Raw, every: number): Raw {
-  const n = p.stops.length, first = p.start[0], last = p.start[p.start.length - 1], mid = p.profile[p.profile.length >> 1];
-  const start: number[] = [];
-  for (let t = first; t <= last; t += every) start.push(t);
-  const cut = (a: ArrayLike<number>) => Array.prototype.slice.call(a, mid * n, (mid + 1) * n) as number[];
-  return { ...p, start, profile: start.map(() => 0), arrive: cut(p.arrive), depart: cut(p.depart) };
+/**
+ * Mengganti selang satu jalur. Satu jalur bisa punya belasan variasi rute, jadi yang diubah adalah kerapatannya:
+ * tiap variasi dirapatkan atau direnggangkan sebanding, dan jumlah perjalanan seluruh jalur menjadi 1/factor kali semula.
+ * `carry` membawa sisa ke variasi berikutnya, supaya variasi yang hanya punya satu perjalanan pun ikut berkurang atau bertambah.
+ */
+export function respace(p: Raw, factor: number, gap: number, carry: number): { raw: Raw | null; carry: number } {
+  const n = p.start.length, w = p.stops.length, mid = p.profile[n >> 1], start: number[] = [];
+  const last = n > 1 ? (p.start[n - 1] - p.start[0]) / (n - 1) : gap;
+  const at = (i: number) => (i < n ? p.start[i] : p.start[n - 1] + last);
+  let k = carry;
+  for (; k < n; k += factor) { const i = Math.floor(k); start.push(Math.round(at(i) + (k - i) * (at(i + 1) - at(i)))); }
+  const cut = (a: ArrayLike<number>) => Array.prototype.slice.call(a, mid * w, (mid + 1) * w) as number[];
+  return { raw: start.length ? { ...p, start, profile: start.map(() => 0), arrive: cut(p.arrive), depart: cut(p.depart) } : null, carry: k - n };
 }
 
 /** Menyusun jadwal siap hitung dari jaringan asli dan keadaan skenario. */
 export function build(net: Network, state: State, day: Day): Built {
   const x = [...net.x], y = [...net.y], name = [...net.stopName];
-  const raws: Raw[] = [], byKey = new Map(net.stopKey.map((k, i) => [k, i]));
+  const raws: Raw[] = [], carry = new Map<string, number>(), byKey = stopIndex(net);
   for (const p of net.patterns) {
     const key = net.lines[p.line].key;
     if (p.day !== day || state.closedLines.has(key)) continue;
     const every = state.headways.get(key);
-    raws.push(every ? respace(p, every) : p);
+    if (!every) { raws.push(p); continue; }
+    // Jalur yang tidak jalan di jam sibuk tidak punya selang acuan; selang variasinya sendiri yang dipakai.
+    const own = net.lines[p.line].headway || (p.start.length > 1 ? (p.start[p.start.length - 1] - p.start[0]) / (p.start.length - 1) : every);
+    const r = respace(p, every / own, own, carry.get(key) ?? 0);
+    carry.set(key, r.carry); if (r.raw) raws.push(r.raw);
   }
 
   const base = x.length, added = state.added.filter((l) => l.points.length > 1);

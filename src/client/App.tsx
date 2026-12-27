@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { project, unproject, type Day } from '../engine/network.ts';
+import { project, stopIndex, unproject, type Day } from '../engine/network.ts';
 import { areaKm2, gridFor, type Journey } from '../engine/reach.ts';
 import { isBaseline, type NewLine, type Point } from '../engine/scenario.ts';
 import { Engine, type City, type Fields } from './engine.ts';
@@ -8,7 +8,7 @@ import { MapView, type Draft } from './map.ts';
 import { JourneyCard, Panel, Ruler, type Place } from './Panel.tsx';
 import { Doc, type Transport } from './sync.ts';
 
-const CELL = 125, START = 'rel:KJ15';
+const CELL = 125, START = 'mrt:MRT12';
 const COLORS = ['#6b2fb3', '#00857c', '#b0106a', '#5a6b00', '#0b4f9e', '#8a4b00'];
 
 const send: Transport = async (path, init) => {
@@ -28,7 +28,14 @@ export function App() {
   const [engine, setEngine] = useState<Engine | null>(null), [failed, setFailed] = useState('');
   useEffect(() => { Engine.load().then(setEngine, (e: Error) => setFailed(e.message)); }, []);
   if (failed) return <main className="stop"><h1>Peta tidak bisa dibuka</h1><p>{failed}</p><button onClick={() => location.reload()}>Coba lagi</button></main>;
-  if (!engine) return <main className="stop"><p role="status">Mengambil jadwal 236 jalur…</p></main>;
+  if (!engine) return (
+    <div className="app" aria-busy="true">
+      <header><a className="mark" href="/">Jangkau</a></header>
+      <div className="map"><p className="notice" role="status">Mengambil jadwal Jabodetabek…</p></div>
+      <div className="ruler" />
+      <aside className="panel"><section className="sum"><p className="big">… km²</p><p>Sejauh mana kereta dan bus membawa Anda dari satu titik di Jabodetabek.</p></section></aside>
+    </div>
+  );
   return <Studio engine={engine} />;
 }
 
@@ -104,7 +111,7 @@ function Studio({ engine }: { engine: Engine }) {
     catch (e) { setCrash((e as Error).message); }
   }, [net, grid]); // eslint-disable-line
   useEffect(() => { if (fields) map.current?.setFields(fields.base, fields.now); }, [fields]);
-  const byKey = useMemo(() => new Map(net.stopKey.map((k, i) => [k, i])), [net]);
+  const byKey = useMemo(() => stopIndex(net), [net]);
   const locate = useCallback((p: Point): [number, number] | null => { if ('stop' in p) { const i = byKey.get(p.stop); return i === undefined ? null : [net.x[i], net.y[i]]; } return project(net, p.lat, p.lon); }, [byKey, net]);
   const added = useMemo(() => state.added.map((l) => ({ color: l.color, points: l.points.flatMap((p) => { const at = locate(p); return at ? [at] : []; }) })), [state.added, locate]);
   const change = useMemo(() => (city ? { points: city.data.points, change: city.data.now.map((v, i) => (city.data.base[i] ? v / city.data.base[i] - 1 : 0)) } : null), [city]);

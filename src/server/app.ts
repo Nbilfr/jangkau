@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { project, type Network } from '../engine/network.ts';
-import { LIMITS } from '../engine/limits.ts';
+import { BOUNDS, LIMITS } from '../engine/limits.ts';
 import { envelopeSchema } from '../engine/protocol.ts';
 import { areaKm2, gridFor, Reach } from '../engine/reach.ts';
 import { build, EMPTY, isBaseline, reduce } from '../engine/scenario.ts';
@@ -14,7 +14,7 @@ const batch = z.array(envelopeSchema).max(LIMITS.batch);
 const createBody = z.strictObject({ ops: z.array(envelopeSchema).max(LIMITS.log), asal: z.string().regex(ID).nullable().default(null) });
 const pushBody = z.strictObject({ ops: batch, sejak: z.number().int().min(0) });
 const reachQuery = z.object({
-  lat: z.coerce.number().min(2.6).max(3.5), lon: z.coerce.number().min(101.2).max(102.1),
+  lat: z.coerce.number().min(BOUNDS.lat[0]).max(BOUNDS.lat[1]), lon: z.coerce.number().min(BOUNDS.lon[0]).max(BOUNDS.lon[1]),
   jam: z.coerce.number().int().min(5).max(23).default(8), hari: z.enum(['kerja', 'minggu']).default('kerja'), skenario: z.string().regex(ID).optional(),
 });
 

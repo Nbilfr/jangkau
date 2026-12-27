@@ -1,7 +1,7 @@
 /** Bentuk operasi yang boleh masuk, diperiksa server sebelum disimpan. */
 import { z } from 'zod';
 import manifest from './manifest.json' with { type: 'json' };
-import { LIMITS } from './limits.ts';
+import { BOUNDS, LIMITS } from './limits.ts';
 import type { Op } from './scenario.ts';
 
 const lines = new Set(manifest.jalur), stations = new Set(manifest.stasiun);
@@ -11,8 +11,8 @@ const text = (max: number) => z.string().trim().max(max).refine((s) => !/[\u0000
 const headway = z.number().int().min(LIMITS.headway[0]).max(LIMITS.headway[1]);
 const id = z.string().regex(/^[a-z0-9]{6,12}$/);
 const point = z.union([
-  z.strictObject({ stop: z.string().regex(/^(rel|bus|pengumpan):[\w-]{1,24}$/) }),
-  z.strictObject({ lat: z.number().min(2.6).max(3.5), lon: z.number().min(101.2).max(102.1) }),
+  z.strictObject({ stop: z.string().regex(/^(tj|krl|mrt|lrtj|lrtb|ka):[\w.-]{1,40}$/) }),
+  z.strictObject({ lat: z.number().min(BOUNDS.lat[0]).max(BOUNDS.lat[1]), lon: z.number().min(BOUNDS.lon[0]).max(BOUNDS.lon[1]) }),
 ]);
 
 export const opSchema = z.discriminatedUnion('type', [

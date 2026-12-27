@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import manifest from '../src/engine/manifest.json' with { type: 'json' };
 import { decode, type Network } from '../src/engine/network.ts';
 export function network(): Network {
-  const b = readFileSync(new URL(`../public/jaringan/${manifest.hash}.jngk`, import.meta.url));
+  const b = gunzipSync(readFileSync(new URL(`../public/jaringan/${manifest.hash}.jngk`, import.meta.url)));
   return decode(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, manifest.hash);
 }
 /** Acak tapi bisa diulang (mulberry32). */

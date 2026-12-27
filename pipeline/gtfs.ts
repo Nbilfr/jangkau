@@ -37,8 +37,7 @@ export function seconds(text: string): number {
 export interface Feed { file: string; table(name: string): Row[] }
 
 export function openFeed(path: string): Feed {
-  // Arsip Prasarana memuat folder __MACOSX berisi salinan metadata dengan nama berkas yang sama.
-  const files = unzipSync(readFileSync(path), { filter: (f) => !f.name.startsWith('__MACOSX/') && f.name.endsWith('.txt') });
+  const files = unzipSync(readFileSync(path), { filter: (f) => f.name.endsWith('.txt') });
   return {
     file: path,
     table: (name) => (files[`${name}.txt`] ? parseCsv(new TextDecoder('utf-8', { fatal: true }).decode(files[`${name}.txt`])) : []),

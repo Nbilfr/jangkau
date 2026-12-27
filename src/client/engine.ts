@@ -41,7 +41,7 @@ export class Engine {
     const r = await fetch(`/jaringan/${manifest.hash}.jngk`);
     // Ekstensi .bin dicegat pengelola unduhan seperti IDM dan dibalas 204, karena itu berkasnya berakhiran .jngk.
     if (r.status !== 200) throw new Error('Data jaringan tidak bisa diambil.');
-    return new Engine(await r.arrayBuffer());
+    return new Engine(await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   }
 
   setScenario(state: State, day: Day) { this.version++; this.state = { state, day }; for (const w of [this.main, ...this.pool]) w.tell({ type: 'skenario', state, day }); }
