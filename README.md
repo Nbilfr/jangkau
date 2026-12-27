@@ -67,6 +67,12 @@ Scenarios are saved in an embedded PostgreSQL (PGlite) under `.data`. To use a P
 
 `npm run jaringan` rebuilds the network file from the raw GTFS archives. CI does this on every push and fails if a single byte differs.
 
+## Monitoring
+
+The public site sends one trace per API request to [Telusur](https://telusur-ivory.vercel.app), where anyone can see it. A trace holds the method, route pattern, status code, duration and query names such as `SELECT operasi`. It never holds scenario ids, their contents or IP addresses. See [`telemetry.ts`](src/server/telemetry.ts).
+
+Your own copy sends nothing. To trace it, set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and, if needed, `OTEL_EXPORTER_OTLP_TRACES_HEADERS`.
+
 ## Tests
 
 `npm test` covers, among other things:

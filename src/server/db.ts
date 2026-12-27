@@ -1,4 +1,5 @@
 import { SCHEMA } from './schema.ts';
+import type { Telemetry } from './telemetry.ts';
 
 export interface Sql { query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]> }
 export interface Db extends Sql { transaction<T>(work: (tx: Sql) => Promise<T>): Promise<T>; close(): Promise<void> }
@@ -29,6 +30,12 @@ export async function embedded(dir?: string): Promise<Db> {
     transaction: (work) => lite.transaction((tx) => work({ query: async (t, p) => (await tx.query(t, p as never[])).rows as never })) as never,
     close: () => lite.close(),
   };
+}
+
+/** Database yang sama, dengan nama tiap kuerinya tercatat di jejak permintaan. */
+export function traced(db: Db, telemetry: Telemetry): Db {
+  const wrap = (sql: Sql): Sql => ({ query: (text, params) => telemetry.query(text, () => sql.query(text, params)) });
+  return { ...wrap(db), transaction: (work) => db.transaction((tx) => work(wrap(tx))), close: () => db.close() };
 }
 
 export async function migrate(db: Db) {

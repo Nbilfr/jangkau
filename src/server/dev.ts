@@ -3,15 +3,17 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { createApp } from './app.ts';
-import { embedded, migrate, postgres } from './db.ts';
+import { embedded, migrate, postgres, traced } from './db.ts';
 import { network } from './network.ts';
 import { Store } from './store.ts';
+import { createTelemetry } from './telemetry.ts';
 
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jngk': 'application/x-jangkau' };
 const port = Number(process.env.PORT ?? 4300);
 const db = process.env.DATABASE_URL ? await postgres(process.env.DATABASE_URL) : await embedded('.data');
 await migrate(db);
-const app = createApp({ store: new Store(db), network, clientIp: () => 'lokal', salt: 'lokal' });
+const telemetry = createTelemetry({ service: 'jangkau' });
+const app = createApp({ store: new Store(traced(db, telemetry)), telemetry, network, clientIp: () => 'lokal', salt: 'lokal' });
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://localhost:${port}`);
@@ -30,4 +32,4 @@ const server = createServer(async (req, res) => {
     console.error(e); res.writeHead(500).end();
   }
 }).listen(port, () => console.log(`http://localhost:${port}`));
-for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => server.close(async () => { await db.close(); process.exit(0); }));
+for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => server.close(async () => { await telemetry.flush(); await db.close(); process.exit(0); }));
